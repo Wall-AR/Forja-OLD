@@ -1,0 +1,240 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: userId
+    // Fields: id, name, email, role, status, photoURL, motivationalPhrase, tutorial, achievements, createdAt
+    //
+    // Collection: products
+    // Document ID: productId
+    // Fields: id, sku, name, brand, category, priceBlue, priceGreen, priceBlack, active
+    //
+    // Collection: orders
+    // Document ID: orderId
+    // Fields: id, orderNumber, value, date, sellerId, sellerName, isNewClient, clientName, clientCNPJ, brand, status, type, priceTable, paymentType, paymentTermDays, notes, createdAt
+    //
+    // Collection: orders/{orderId}/items
+    // Document ID: itemId
+    // Fields: id, productId, productName, quantity, unitPrice
+    //
+    // Collection: leads
+    // Document ID: leadId
+    // Fields: id, sellerId, name, cnpj, whatsapp, type, stage, priceTable, tags, notes, lossReason, productsInterest, createdAt
+    //
+    // Collection: leads/{leadId}/contact_logs
+    // Document ID: logId
+    // Fields: id, type, status, notes, createdAt
+    //
+    // Collection: goals
+    // Document ID: goalId
+    // Fields: id, userId, month, monthlyGoal, challengeGoal, megaGoal, weeklyGoal, dailyGoal, goalPurafor, goalReavita
+    //
+    // Collection: financial_records
+    // Document ID: recordId
+    // Fields: id, type, orderReference, value, date, month, launchedBy, notes
+    //
+    // Collection: activity_feed
+    // Document ID: activityId
+    // Fields: id, userId, userName, type, message, value, createdAt
+    //
+    // Collection: notifications
+    // Document ID: notificationId
+    // Fields: id, toUserId, fromUserId, type, message, relatedId, read, createdAt
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function hasRole(roles) {
+      return isAuthenticated() && getUserData().role in roles;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        ((request.auth.token.email == "wallace.flavio.rodrigues@gmail.com" && request.auth.token.email_verified == true) ||
+         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+          (getUserData().get('isAdmin', false) == true || getUserData().get('role', '') == 'admin')));
+    }
+
+    function isSupervisor() {
+      return isAuthenticated() && (getUserData().role == 'supervisor' || isAdmin());
+    }
+
+    function isDirector() {
+      return isAuthenticated() && (getUserData().role == 'director' || isSupervisor());
+    }
+
+    function isFinancial() {
+      return isAuthenticated() && (getUserData().role == 'financial' || isDirector());
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string && dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['id', 'name', 'email', 'role', 'status', 'createdAt', 'isAdmin']) &&
+             data.id is string &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+             isValidEmail(data.email) &&
+             data.role in ['admin', 'supervisor', 'seller', 'financial', 'director'] &&
+             data.isAdmin is bool &&
+             data.status in ['active', 'pending', 'inactive'] &&
+             isValidDateString(data.createdAt);
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll(['id', 'orderNumber', 'value', 'date', 'sellerId', 'sellerName', 'status', 'createdAt', 'brand', 'type', 'priceTable', 'paymentType', 'clientName', 'clientCNPJ']) &&
+             data.id is string &&
+             data.orderNumber is string &&
+             data.value is number && data.value >= 0 &&
+             data.status in ['launched', 'in_review', 'billed', 'overdue'] &&
+             isValidDateString(data.date) &&
+             (data.createdAt is timestamp || isValidDateString(data.createdAt)) &&
+             data.brand in ['purafor', 'reavita', 'mixed'] &&
+             data.type in ['simple', 'complete'] &&
+             data.priceTable in ['blue', 'green', 'black'] &&
+             data.paymentType in ['cash', 'installment'] &&
+             data.clientName is string && data.clientName.size() > 0 &&
+             data.clientCNPJ is string &&
+             (data.get('isNewClient', false) is bool);
+    }
+
+    function isValidLead(data) {
+      return data.keys().hasAll(['id', 'sellerId', 'name', 'cnpj', 'stage', 'createdAt']) &&
+             data.id is string &&
+             data.sellerId is string &&
+             data.name is string && data.name.size() > 0 &&
+             data.cnpj is string &&
+             data.stage in ['prospecting', 'contact', 'proposal', 'negotiation', 'won', 'lost'] &&
+             (data.createdAt is timestamp || isValidDateString(data.createdAt));
+    }
+
+    function isValidActivity(data) {
+      return data.keys().hasAll(['id', 'userId', 'userName', 'type', 'message', 'createdAt']) &&
+             data.id is string &&
+             data.userId is string &&
+             data.userName is string &&
+             data.type is string &&
+             data.message is string &&
+             (data.createdAt is timestamp || isValidDateString(data.createdAt));
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'toUserId', 'fromUserId', 'type', 'message', 'read', 'createdAt']) &&
+             data.id is string &&
+             data.toUserId is string &&
+             data.fromUserId is string &&
+             data.type is string &&
+             data.message is string &&
+             data.read is bool &&
+             (data.createdAt is timestamp || isValidDateString(data.createdAt));
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    // Users
+    match /users/{userId} {
+      allow read: if isDirector() || isOwner(userId) || isAdmin();
+      allow create: if isAuthenticated() && (isOwner(userId) || isAdmin()) && isValidUser(request.resource.data);
+      allow update: if isAuthenticated() && (isOwner(userId) && (request.resource.data.role == resource.data.role) || isAdmin()) && isValidUser(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Products
+    match /products/{productId} {
+      allow read: if isAuthenticated();
+      allow write: if isSupervisor();
+    }
+
+    // Orders & Items
+    match /orders/{orderId} {
+      allow read: if isDirector() || (isAuthenticated() && resource.data.sellerId == request.auth.uid);
+      allow create: if isAuthenticated() && isValidOrder(request.resource.data) && 
+                    (request.resource.data.sellerId == request.auth.uid || isAdmin());
+      allow update: if isSupervisor() || (isAuthenticated() && resource.data.sellerId == request.auth.uid && resource.data.status == 'launched');
+      allow delete: if isAdmin();
+
+      match /items/{itemId} {
+        allow read: if isDirector() || (isAuthenticated() && get(/databases/$(database)/documents/orders/$(orderId)).data.sellerId == request.auth.uid);
+        allow write: if isSupervisor() || (isAuthenticated() && get(/databases/$(database)/documents/orders/$(orderId)).data.sellerId == request.auth.uid);
+      }
+    }
+
+    // Leads & Contact Logs
+    match /leads/{leadId} {
+      allow read: if isDirector() || (isAuthenticated() && resource.data.sellerId == request.auth.uid);
+      allow create: if isAuthenticated() && isValidLead(request.resource.data) && (request.resource.data.sellerId == request.auth.uid || isAdmin());
+      allow update: if isDirector() || (isAuthenticated() && resource.data.sellerId == request.auth.uid && isValidLead(request.resource.data));
+      allow delete: if isSupervisor();
+
+      match /contact_logs/{logId} {
+        allow read: if isDirector() || (isAuthenticated() && get(/databases/$(database)/documents/leads/$(leadId)).data.sellerId == request.auth.uid);
+        allow write: if isAuthenticated() && (get(/databases/$(database)/documents/leads/$(leadId)).data.sellerId == request.auth.uid || isAdmin());
+      }
+    }
+
+    // Goals
+    match /goals/{goalId} {
+      allow read: if isDirector() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow write: if isSupervisor();
+      allow delete: if isAdmin();
+    }
+
+    // Financial Records
+    match /financial_records/{recordId} {
+      allow read: if isFinancial();
+      allow write: if isFinancial() && !isDirector(); // Only financial or admin can write
+      allow delete: if isAdmin();
+    }
+
+    // Activity Feed
+    match /activity_feed/{activityId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidActivity(request.resource.data) && (request.resource.data.userId == request.auth.uid || isAdmin());
+      allow update, delete: if isAdmin();
+    }
+
+    // Notifications
+    match /notifications/{notificationId} {
+      allow read: if isOwner(resource.data.toUserId);
+      allow create: if isAuthenticated() && isValidNotification(request.resource.data);
+      allow update: if isOwner(resource.data.toUserId) && 
+                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow delete: if isOwner(resource.data.toUserId) || isAdmin();
+    }
+
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}

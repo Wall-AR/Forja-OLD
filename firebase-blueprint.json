@@ -1,0 +1,88 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile and permissions",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "role": { "type": "string", "enum": ["admin", "supervisor", "seller", "financial", "director"] },
+        "isAdmin": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["pending", "active", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "email", "role", "isAdmin", "status"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Sales order records",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "orderNumber": { "type": "string" },
+        "value": { "type": "number" },
+        "sellerId": { "type": "string" },
+        "sellerName": { "type": "string" },
+        "clientName": { "type": "string" },
+        "status": { "type": "string", "enum": ["launched", "in_review", "billed", "overdue"] },
+        "date": { "type": "string", "format": "date" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderNumber", "value", "sellerId", "status", "date"]
+    },
+    "Lead": {
+      "title": "Lead",
+      "description": "CRM Lead records",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "sellerId": { "type": "string" },
+        "name": { "type": "string" },
+        "stage": { "type": "string", "enum": ["new", "contact", "proposal", "negotiation", "won", "lost"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "sellerId", "name", "stage"]
+    },
+    "FinancialRecord": {
+      "title": "FinancialRecord",
+      "description": "Billing and ATR records",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "type": { "type": "string", "enum": ["billing", "atr"] },
+        "value": { "type": "number" },
+        "date": { "type": "string", "format": "date" },
+        "orderReference": { "type": "string" }
+      },
+      "required": ["id", "type", "value", "date"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "/orders/{orderId}": {
+      "schema": "Order",
+      "description": "Sales orders"
+    },
+    "/leads/{leadId}": {
+      "schema": "Lead",
+      "description": "CRM Leads"
+    },
+    "/financialRecords/{recordId}": {
+      "schema": "FinancialRecord",
+      "description": "Financial data"
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "Product" },
+      "description": "Product catalog"
+    },
+    "/goals/{goalId}": {
+      "schema": { "$ref": "Goal" },
+      "description": "Sales goals"
+    }
+  }
+}
